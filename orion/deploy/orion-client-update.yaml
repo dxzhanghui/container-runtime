@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: orion-client-update
+  namespace: orion
+spec:
+  selector:
+    matchLabels:
+      app: orion-client-update
+  template:
+    metadata:
+      labels:
+        app: orion-client-update
+    spec:
+      containers:
+      - name: orion-client-update
+        image: hub.virtaitech.com/orionx/orion-client-update:3.0.0_7acabc0-orion_3.5.0_rc1_0201
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: ORION_CONTROLLER
+          value: orion-controller:9123
+        - name: ORION_INSTALL_SCRIPT
+          value: "tools/orion_install.sh"
+        - name: ORION_BIND_ADDR
+          valueFrom:
+            fieldRef:
+              fieldPath: status.hostIP
+        volumeMounts:
+        - name: localtime
+          mountPath: /etc/localtime
+          readOnly: true
+        - name: orion-runtime-root
+          mountPath: /opt/orion/orion_runtime/
+      volumes:
+      - name: localtime
+        hostPath:
+          path: /etc/localtime
+      - name: orion-runtime-root
+        hostPath:
+          path: /opt/orion/orion_runtime/
+          type: DirectoryOrCreate

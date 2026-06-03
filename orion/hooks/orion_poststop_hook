@@ -1,0 +1,136 @@
+#! /bin/bash
+
+origin_path=$PATH
+export PATH=$PATH:/usr/bin:/usr/local/bin:/bin
+
+rootfs=$1
+data_dir=$2
+user_name=$3
+orion_bin_dir="${data_dir}/bin"
+do_once_file="${rootfs}/${user_name}_executed.flag"
+if [ ! -f "${do_once_file}" ]; then
+  exit 0
+fi
+
+container_dir="/opt/${user_name}/containers/${SANDBOX_ID}"
+if [ -n "${SANDBOX_ID}" ] && [ -d "$container_dir" ]; then
+	rm -r $container_dir
+fi
+
+function remove_env() {
+  files=(
+    "${rootfs}/etc/profile"
+    "${rootfs}/etc/bash.bashrc"
+    "${rootfs}/etc/bashrc"
+  )
+
+  home_dirs=$(cat "${rootfs}/etc/passwd" | grep bash | awk -F : '{print $6}')
+
+  for home_dir in "${home_dirs[@]}"; do
+    full_path="${rootfs}${home_dir}"
+
+    if [ ! -d "${full_path}" ]; then
+      continue
+    fi
+
+    files+=("${full_path}/.bashrc")
+    files+=("${full_path}/.profile")
+  done
+
+  # 移除文件中写入的环境变量
+  for file in "${files[@]}"; do
+    echo "processing ${file}"
+    if [ -f "${file}" ]; then
+      # 如果 orion_runtime.json 中有指定其他的环境变量，这里应一并删除
+      sed -i -e '/export LD_LIBRARY_PATH=.*$/d' "${file}"
+      # 新的写法
+      sed -i -e '/source \/'${user_name}'_env.flag/d' "${file}"
+      echo "remove LD_LIBRARY_PATH from ${file}"
+    fi
+  done
+
+  if [ -f "${rootfs}/${user_name}_env.flag" ]; then
+    rm -vrf "${rootfs}/${user_name}_env.flag"
+  fi
+  if [ -f "${rootfs}/etc/profile.d/${user_name}.sh" ]; then
+    rm -vrf "${rootfs}/etc/profile.d/${user_name}.sh"
+  fi
+}
+
+function remove_flag() {
+  # 删除如下标志文件
+  rm -vrf "${rootfs}/${user_name}_executed.flag"
+}
+
+function remove_nvsmi() {
+  if [ -n "${ORION_SIM_NVSMI}" ] && [ "${ORION_SIM_NVSMI}" != "1" ];then
+    echo "ORION_SIM_NVSMI not enabled, skip."
+    return
+  fi
+  echo "ORION_SIM_NVSMI enabled, going to remove it."
+  nvsmi_nvpath="/usr/bin/nvidia-smi"
+  if [ -n "${ORION_SIM_NVSMI_NVPATH}" ];then
+    nvsmi_nvpath=${ORION_SIM_NVSMI_NVPATH}
+  fi
+  if [ -L "${rootfs}${nvsmi_nvpath}" ]; then
+    echo "target is symlink, remove it."
+    rm -vrf "${rootfs}${nvsmi_nvpath}"
+  fi
+
+  nvsmi_orpath="/usr/bin/${user_name}-nv-smi"
+  if [ -n "${ORION_SIM_NVSMI_ORPATH}" ];then
+    nvsmi_orpath=${ORION_SIM_NVSMI_ORPATH}
+  fi
+  if [ -f "${rootfs}${nvsmi_orpath}" ]; then
+    echo "target exist, remove it."
+    rm -vrf "${rootfs}${nvsmi_orpath}"
+  fi
+}
+
+function remove_client() {
+  # 删除 install-client-${orion_cuda_version} 生成的文件
+  ${orion_bin_dir}/orion-env-setup -r "${rootfs}" -recover
+
+  # 如果是执行自动安装的，那么将安装的文件都删掉
+  rm -vrf "${rootfs}/etc/ld.so.preload" \
+    "${rootfs}/usr/bin/${user_name}-check" \
+    "${rootfs}/usr/bin/${user_name}-init-tool" \
+    "${rootfs}/usr/bin/${user_name}-run" \
+    "${rootfs}/usr/bin/${user_name}-smi" \
+    "${rootfs}/usr/bin/${user_name}_client_exporter"
+}
+
+function remove_tool() {
+  # 这两个文件 prestart_hook 引入的，直接删除
+  rm -vrf "${rootfs}/usr/bin/${user_name}-env-setup" \
+    "${rootfs}/usr/bin/${user_name}-get-cuda-version"
+
+  if [ "${ORION_DEVICE_ENABLE}" == "1" ] || [ "${ORION_DEVICE_ENABLE}" == "3" ]; then
+    rm -vrf "${rootfs}/usr/bin/${user_name}-mlu-env-setup"
+  fi
+}
+
+if [ -n "$ORION_DISABLE_AUTO_INSTALL" ]; then
+  echo "[INFO] ORION_DISABLE_AUTO_INSTALL has been set, do nothing."
+  exit 0
+fi
+
+if [ -n "${ORION_RECOVER_ENABLE}" ] && [ "${ORION_RECOVER_ENABLE}" == "1" ];then
+  echo "[INFO] ORION_RECOVER_ENABLE has been set, execute recover process."
+  remove_tool
+  remove_env
+  remove_flag
+  remove_nvsmi # keep for backward compatible
+
+  # shellcheck disable=SC2235
+  if [ -n "${ORION_DRIVER_ONLY}" ] && ([ "$ORION_DRIVER_ONLY" == "1" ] || [ "$ORION_DRIVER_ONLY" == "true" ]); then
+    echo "[INFO] ORION_DRIVER_ONLY mod, no need to remove client"
+    exit 0
+  fi
+
+  remove_client
+fi
+
+echo "[INFO] destroy container for rootfs: $rootfs"
+
+export PATH=$origin_path

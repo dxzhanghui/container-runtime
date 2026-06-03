@@ -1,0 +1,62 @@
+index:            0
+product:          Goldwasser L128
+serial:           GDFA111B01YB214000012
+uuid:             c05214be-8844-5166-4bff-fdb2abb8c4c6
+chip model:       2
+chip revision:    0
+board type:       silicon
+firmware ver:     0.4.6
+vpu firmware ver: 1.0.0-gfe757268 2023-05-04
+driver ver:       5.2.0-gc0493ba 2023-04-25 13:11:25
+
+pci bus id:    0000:01:00.0
+pci vendor id: 1e27
+pci device id: 0002
+pci subsystem vendor id: 1e27
+pci subsystem device id: 0107
+
+pcie max bandwidth:     15.75 GB/s (gen3 16x)
+pcie current bandwidth: 15.75 GB/s (gen3 16x)
+
+fe clock:       768 mhz
+core/mc clock:  768 mhz
+TE clock:       192 mhz
+ddr clock:     3733 mhz
+jpu/vpu clock:  384 mhz
+A7 clock:       384 mhz
+
+live cluster_mask: 0xf
+affinity_mask:     0xfffff
+ddr_channel_mask:  0xffff
+multimedia_mask:   0xffff
+
+cluster:          0    1    2    3
+  cu:            11   11   11   11
+  dma:            1    1    1    1
+  tu:             1    1    1    1
+  mc:             1    1    1    1
+  spm:            1    1    1    1
+  ddr:            1    1    1    1
+  ddr channel: 1111 1111 1111 1111
+  video dec:   1111 1111 1111 1111
+  video enc:      1    1    1    1
+  jpu:         1111 1111 1111 1111
+
+cu local_memory_size:    48 K
+cu constant_buffer_size: 8 K
+cu max_workgroup_size:   1024
+cu max_workgroup_size_x: 1024
+cu max_workgroup_size_y: 1024
+cu max_workgroup_size_z: 64
+
+tu mme_num: 4
+
+cluster ddr size: 0x000200000000 ( 8 G)
+total ddr size:   0x000800000000 (32 G)
+cluster spm size:     0x01000000 (16 M)
+total spm size:       0x04000000 (64 M)
+
+vpu decoder max stream count:   8
+total vpu decoder stream count: 128
+vpu encoder max stream count:   8
+total vpu encoder stream count: 32

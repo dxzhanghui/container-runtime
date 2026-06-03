@@ -1,0 +1,7 @@
+FROM 10.12.10.149:80/library/ubuntu:22.02-lts
+
+RUN printf 'deb http://mirrors.tuna.tsinghua.edu.cn/ubuntu/ jammy main restricted universe multiverse\ndeb http://mirrors.tuna.tsinghua.edu.cn/ubuntu/ jammy-updates main restricted universe multiverse\ndeb http://mirrors.tuna.tsinghua.edu.cn/ubuntu/ jammy-backports main restricted universe multiverse\ndeb http://mirrors.tuna.tsinghua.edu.cn/ubuntu/ jammy-security main restricted universe multiverse' > /etc/apt/sources.list && rm -rf /etc/apt/sources.list.d/debian.sources && apt update -y && apt install jq -y
+
+COPY . /opt/orion-runtime/
+
+CMD ["/bin/bash","/opt/orion-runtime/entrypoint.sh"]

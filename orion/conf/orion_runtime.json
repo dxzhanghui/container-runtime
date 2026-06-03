@@ -1,0 +1,23 @@
+{
+  "ORION_RUNTIME_DIR": "/opt/orion/orion_runtime/",
+  "ORION_LOG_FILE": "/var/log/orion_runtime.log",
+  "ORION_LOG_LEVEL": "INFO",
+  "ORION_CONTROLLER": {
+    "Addr": "orionx-controller.orionx:9123",
+    "Token": ""
+  },
+  "devicePath": [],
+  "ENABLE_IB_MOUNT": 1,
+  "Env": {
+    "LD_LIBRARY_PATH":"/opt/orion/orion_runtime/lib:/usr/lib64:/usr/lib:$LD_LIBRARY_PATH"
+  },
+  "Mnt": [{
+    "Src": "/var/tmp/orion/comm",
+    "Dest": "/var/tmp/orion/comm",
+    "Mode":"ro"
+  },{
+    "Src": "/opt/orion/orion_runtime/data/orion-client",
+    "Dest": "/opt/orion/orion_runtime/data/orion-client",
+    "Mode":"ro"
+  }]
+}

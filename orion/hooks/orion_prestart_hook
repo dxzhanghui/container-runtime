@@ -1,0 +1,89 @@
+#! /bin/bash
+origin_path=$PATH
+export PATH=$PATH:/usr/bin:/usr/local/bin:/bin
+
+
+set -ex
+
+rootfs=$1
+data_dir=$2
+user_name=$3
+comm_path="/var/tmp/${user_name}"
+orion_bin_dir="${data_dir}/bin"
+# write steps here that need to be executed while container starts every once
+echo "[INFO] start prepare orion environment, current working on rootfs: ${rootfs}, data_dir: ${data_dir}"
+
+
+function change_path_mode() {
+  if [ -d "${rootfs}${comm_path}" ]; then
+    chmod 777 ${rootfs}${comm_path}
+  else
+    echo "[INFO] ${rootfs}${comm_path} not exist"
+  fi
+}
+
+function generate_flag() {
+  do_once_file="${rootfs}/${user_name}_executed.flag"
+  if [ -f ${do_once_file} ]; then
+    exit 0
+  fi
+  touch ${do_once_file}
+}
+
+function inject_env() {
+  if [ -f "${rootfs}/${user_name}_env.flag" ]; then
+    files=(
+      ${rootfs}/etc/bash.bashrc
+      ${rootfs}/etc/bashrc
+      ${rootfs}/etc/profile
+    )
+
+    # to make it safe, inject the info for each current bash login user
+    home_dirs=$(cat ${rootfs}/etc/passwd | grep bash | awk -F : '{print $6}')
+
+    for home_dir in ${home_dirs[@]}; do
+      full_path=${rootfs}${home_dir}
+      if [ ! -d ${full_path} ]; then
+          continue
+      fi
+      owners=$(stat -c "%u:%g" ${full_path})
+
+      touch ${full_path}/.bashrc
+      touch ${full_path}/.profile
+      chown ${owners} ${full_path}/.bashrc ${full_path}/.profile
+      files+=("${full_path}/.bashrc")
+      files+=("${full_path}/.profile")
+    done
+
+    for file in ${files[@]}; do
+      if [ -f ${file} ]; then
+        if ! grep -c "source /${user_name}_env.flag" > /dev/null; then
+          echo -e "\n source /${user_name}_env.flag \n" >> ${file}
+        fi
+      fi
+    done
+  fi
+}
+
+
+function loadconfig(){
+  set +e
+  if command -v ldconfig; then
+    ldconfig -r $(rootfs)
+  fi
+  set -e
+}
+
+change_path_mode
+generate_flag
+
+# write steps here that need to be executed only when container created
+if [ -n "$ORION_DISABLE_AUTO_INSTALL" ]; then
+  inject_env
+  exit 0
+fi
+
+inject_env
+loadconfig
+
+export PATH=$origin_path

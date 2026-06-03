@@ -1,0 +1,126 @@
+#!/bin/sh
+
+
+print_help() {
+    echo "Usage:    orion-env-setup-execute [-h|-r|]"
+    echo "          -r RootFS path"
+    echo "          -h print this help"
+}
+
+inject_env() {
+	if [ -f $flag_file ]; then
+		oldStr=$(cat $flag_file)
+	fi
+
+	echo "export LD_LIBRARY_PATH=$1:\$LD_LIBRARY_PATH" > $flag_file
+
+	if [ -f ${rootfs}/etc/profile ]; then
+		if [ -n "$oldStr" ]; then
+			sed -i "\@^$oldStr@d" ${rootfs}/etc/profile
+		fi
+	fi
+	cat $flag_file >>${rootfs}/etc/profile
+
+	if [ -f ${rootfs}/etc/bash.bashrc ]; then
+		# it works for all new added users in future
+		if [ -n "$oldStr" ]; then
+			sed -i "\@^$oldStr@d" ${rootfs}/etc/bash.bashrc
+		fi
+		cat $flag_file >>${rootfs}/etc/bash.bashrc
+	elif [ -f ${rootfs}/etc/bashrc ]; then
+		if [ -n "$oldStr" ]; then
+			sed -i "\@^$oldStr@d" ${rootfs}/etc/bashrc
+		fi
+		cat $flag_file >>${rootfs}/etc/bashrc
+	else
+		# to make it safe, inject the info for each current bash login user
+		home_dirs=$(cat ${rootfs}/etc/passwd | grep bash | awk -F : '{print $6}')
+
+		for home_dir in ${home_dirs[@]}; do
+			full_path=${rootfs}${home_dir}
+			owners=$(cat ${rootfs}/etc/passwd | grep $home_dir | awk -F : '{print $3":"$4}')
+
+			if [ ! -d ${full_path} ]; then
+				mkdir -p ${full_path}
+				chown ${owners} ${full_path}
+			fi
+
+			if [ -f ${full_path}/.bashrc ]; then
+				if [ -n "$oldStr" ]; then
+					sed -i "\@^$oldStr@d" ${full_path}/.bashrc
+				fi
+			fi
+			cat $flag_file >>${full_path}/.bashrc
+
+			if [ -f ${full_path}/.profile ]; then
+				if [ -n "$oldStr" ]; then
+					sed -i "\@^$oldStr@d" ${full_path}/.profile
+				fi
+			fi
+			cat $flag_file >>${full_path}/.profile
+			chown ${owners} ${full_path}/.bashrc ${full_path}/.profile
+		done
+	fi
+}
+
+
+rootfs=/
+
+while getopts "r:h" opt
+do
+    case $opt in
+        r)  rootfs=$OPTARG;;
+        h)
+            print_help
+            exit 0;;
+        ?)
+            print_help
+            exit 1;;
+    esac
+done
+
+flag_file=${rootfs}/tmp/.orion_env_exec.flag
+
+toolpath=$rootfs/usr/bin/orion-env-setup
+
+if [ ! -f $toolpath ]; then
+	echo "Fail to find file $toolpath"
+	exit 1
+fi
+
+if [ ! $rootfs = "/" ]; then
+	$toolpath -r $rootfs --execute
+else
+	$toolpath --execute
+fi
+
+if [ $? != 0 -a $? != 2 ]; then
+	exit $?
+fi
+
+find_path=$rootfs
+if [ $rootfs = "/" ]; then
+	rootfs=""
+fi
+
+result=$(find $find_path \( -path "$rootfs/etc" -o -path "$rootfs/var" -o -path "$rootfs/proc" -o -path "$rootfs/sys" -o -path "$rootfs/bin" -o -path "$rootfs/usr/bin" -o -path "$rootfs/usr/include" -o -path "$rootfs/usr/src" -o -path "$rootfs/sbin" -o -path "$rootfs/boot" -o -path "$rootfs/dev" -o -path "$rootfs/var" \) -prune -o -name "libtorch.so" -print 2>/dev/null)
+if [ ${#result} -lt 10 ]; then
+	exit 0
+fi
+
+line_num=$(echo "$result" | wc -l)
+if [ $line_num -ne 1 ]; then
+	exit 0
+fi
+
+foldpath=$(dirname $result)
+foldpath=$(echo $foldpath | sed "s@^$rootfs@@")
+first_c=$(echo $foldpath | awk '{print substr($0,1,1)}')
+if [ ! $first_c = "/" ]; then
+	foldpath="/$foldpath"
+fi
+
+inject_env $foldpath
+export LD_LIBRARY_PATH=$foldpath:$LD_LIBRARY_PATH
+echo "Set LD_LIBRARY_PATH as : $LD_LIBRARY_PATH"
+

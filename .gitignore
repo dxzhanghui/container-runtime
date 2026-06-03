@@ -1,0 +1,11 @@
+dist
+*.swp
+*.swo
+
+bin/
+test/output
+/runc
+/nvidia-container-runtime
+
+.idea/
+.vscode/

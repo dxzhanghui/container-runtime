@@ -1,0 +1,205 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: runtimejson
+  namespace: orion
+data:
+  orion_runtime.json: |
+    {
+      "ORION_RUNTIME_DIR": "/opt/orion/orion_runtime/",
+      "ORION_LOG_FILE": "/var/log/orion_runtime.log",
+      "ORION_LOG_LEVEL": "INFO",
+      "Env": {
+        "LD_LIBRARY_PATH":"/opt/orion/orion_runtime/lib:/usr/lib64:/usr/lib:$LD_LIBRARY_PATH"
+      },
+      "Mnt": [{
+        "Src": "/var/tmp/orion/comm",
+        "Dest": "/var/tmp/orion/comm",
+        "Mode":"ro"
+      },{
+        "Src": "/opt/orion/orion_runtime/data/orion-client",
+        "Dest": "/opt/orion/orion_runtime/data/orion-client",
+        "Mode":"ro"
+      }],
+      "ORION_CONTROLLER": {
+        "Addr": "127.0.0.1:30123",
+        "Token": ""
+      },
+      "NVIDIA_MOUNT":[
+        {
+          "Src": "/root/wusong/images",
+          "Dest": "/root/wusong/images",
+          "Mode": "ro"
+        },
+        {
+          "Src": "/root/wusong/native.yaml",
+          "Dest": "/root/wusong/native.yaml",
+          "Mode": "ro"
+        }
+      ]
+    }
+
+  # update orion_env_key.list for different cases
+  orion_env_key.list: |
+    ORION_VGPU
+    ORION_GMEM
+  config.toml: |
+    disable-require = false
+    #swarm-resource = "DOCKER_RESOURCE_GPU"
+    #accept-nvidia-visible-devices-envvar-when-unprivileged = true
+    #accept-nvidia-visible-devices-as-volume-mounts = false
+
+    [nvidia-container-cli]
+    #root = "/run/nvidia/driver"
+    #path = "/usr/bin/nvidia-container-cli"
+    environment = []
+    debug = "/var/log/nvidia-container-toolkit.log"
+    #ldcache = "/etc/ld.so.cache"
+    load-kmods = true
+    #no-cgroups = false
+    #user = "root:video"
+    ldconfig = "@/sbin/ldconfig.real"
+
+    [nvidia-container-runtime]
+    #debug = "/var/log/nvidia-container-runtime.log"
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: orion-runtime
+  namespace: orion
+spec:
+  selector:
+    matchLabels:
+      app: orion-runtime
+  template:
+    nodeSelector:
+      kubernetes.io/arch: amd64
+    metadata:
+      labels:
+        app: orion-runtime
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchExpressions:
+                  - key: app
+                    operator: In
+                    values:
+                      - "orion-runtime"
+              topologyKey: "kubernetes.io/hostname"
+      containers:
+      - name: orion-runtime
+        image: hub.virtaitech.com/orionx/dev/orion-runtime:v1.8.3_env_setup_3.4.0-20230131173845
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          exec:
+            command:
+              - bash
+              - -c
+              - ls $HOST_ROOT/usr/bin/orion-container-runtime
+          failureThreshold: 1
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          successThreshold: 1
+          timeoutSeconds: 1
+        readinessProbe:
+            exec:
+              command:
+                - bash
+                - -c
+                - ls $HOST_ROOT/usr/bin/orion-container-runtime
+            failureThreshold: 1
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            successThreshold: 1
+            timeoutSeconds: 1
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - /bin/bash
+              - -c
+              - "cp --parent -vrf /opt/orion-runtime ${HOST_ROOT} && chroot ${HOST_ROOT} /bin/bash -xc '/opt/orion-runtime/uninstall.sh -q true'"
+        env:
+        - name: HOST_ROOT
+          value: /host-root
+        - name: HOST_ENGINE
+          value: docker # 支持 docker , containerd和crio，请视情况修改
+        - name: OPT_UNAME
+          value: orion
+        volumeMounts:
+        - name: localtime
+          mountPath: /etc/localtime
+        - name: host-root
+          mountPath: /host-root
+        - name: runtimeconf
+          mountPath: /opt/orion-runtime/conf/
+        securityContext:
+          privileged: true
+      hostPID: true
+      volumes:
+      - name: runtimeconf
+        configMap:
+          name: runtimejson
+      - name: localtime
+        hostPath:
+          path: /etc/localtime
+      - name: host-root
+        hostPath:
+          path: /
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: orion-runtime-arm
+  namespace: orion
+spec:
+  selector:
+    matchLabels:
+      app: orion-runtime-arm
+  template:
+    metadata:
+      labels:
+        app: orion-runtime-arm
+    spec:
+      nodeSelector:
+        kubernetes.io/arch: arm64
+      containers:
+        - name: orion-runtime
+          image: hub.virtaitech.com/orionx/dev/orion-runtime:v1.8.3-arm_env_setup_3.4.0-20230131173845
+          imagePullPolicy: IfNotPresent
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - /bin/bash
+                  - -c
+                  - "cp --parent -vrf /opt/orion-runtime ${HOST_ROOT} && chroot ${HOST_ROOT} /bin/bash -xc '/opt/orion-runtime/uninstall.sh -q true'"
+          env:
+            - name: HOST_ROOT
+              value: /host-root
+            - name: HOST_ENGINE
+              value: docker # 支持 docker , containerd和crio，请视情况修改
+          volumeMounts:
+            - name: localtime
+              mountPath: /etc/localtime
+            - name: host-root
+              mountPath: /host-root
+            - name: runtimeconf
+              mountPath: /opt/orion-runtime/conf/
+          securityContext:
+            privileged: true
+      hostPID: true
+      volumes:
+        - name: runtimeconf
+          configMap:
+            name: runtimejson
+        - name: localtime
+          hostPath:
+            path: /etc/localtime
+        - name: host-root
+          hostPath:
+            path: /
+

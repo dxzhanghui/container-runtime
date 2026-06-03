@@ -1,0 +1,5 @@
+FROM 10.12.10.149:80/library/ubuntu:22.04-arm64v8-commit
+
+COPY . /opt/orion-runtime/
+
+CMD ["/bin/bash","/opt/orion-runtime/entrypoint.sh"]
